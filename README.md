@@ -1,8 +1,8 @@
 # CentralHub
 
-![CI](https://github.com/KaikyBrener/Integra-o-central-de-alarmes/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/KaikyBrener/centralhub/actions/workflows/ci.yml/badge.svg)
 
-MVP para cadastrar e operar centrais de alarme de fabricantes diferentes (Intelbras e JFL) a partir de uma única interface. O sistema cadastra prédios e centrais, testa a conexão TCP com cada central, tem a estrutura para enviar comandos às saídas PGM e registra o histórico de cada operação. Os protocolos reais dos fabricantes ainda não estão implementados (veja "Estado atual").
+MVP para cadastrar e operar centrais de alarme de fabricantes diferentes (Intelbras e JFL) a partir de uma única interface. O sistema cadastra prédios e centrais, testa a conexão TCP com cada central, envia comandos às saídas PGM e registra o histórico de cada operação. O protocolo da JFL está implementado, ainda sem validação em hardware; o da Intelbras está incompleto (veja "Estado atual").
 
 ## Funcionalidades
 
@@ -15,21 +15,18 @@ MVP para cadastrar e operar centrais de alarme de fabricantes diferentes (Intelb
 
 ## Estado atual
 
-O que funciona de verdade:
+Nenhum protocolo foi validado em uma central física.
 
-- Teste de conexão TCP (IP e porta) com medição de latência, nos adapters da Intelbras e da JFL.
-- Sem hardware: se nenhuma conexão TCP for possível, o teste de conexão devolve `sucesso = false` com o erro da última tentativa. O `FakeAdapter` só substitui essa falha quando a API roda em ambiente `Development` **e** `UsarAdapterFake` é `true` (é o caso de `appsettings.Development.json`; o padrão em `appsettings.json` é `false`).
+O que está implementado:
+
+- **JFL Active:** a central conecta no CentralHub. O teste de conexão pede o status à central e devolve modelo e firmware informados por ela. Os comandos de PGM só têm sucesso quando o status retornado confirma a mudança. O pulso é feito por software (liga, espera e desliga). Detalhes em [docs/INTEGRACAO_JFL.md](docs/INTEGRACAO_JFL.md).
+- **Intelbras:** teste de conexão com autenticação e consulta de status (ISECNet), além de comandos de zona como o bypass. Os comandos de PGM não estão implementados e retornam falha ("Protocolo nao implementado.").
+- **Sem hardware:** o `FakeAdapter` só substitui uma falha de conexão quando a API roda em ambiente `Development` **e** `UsarAdapterFake` é `true` (é o caso de `appsettings.Development.json`; o padrão em `appsettings.json` é `false`). Ele simula tudo e sempre tem sucesso.
 - Histórico de comandos com o campo `sucesso`. Um comando que o adapter reporta como falho é gravado e devolvido com `sucesso = false`, e a tela de Operação mostra a falha.
 - Validação dos comandos: o comando precisa ser Pulso, Ligar ou Desligar, o PGM deve ser maior que zero e o pulso precisa de um tempo maior que zero. Central inexistente devolve 404.
 - Datas do histórico gravadas em UTC.
 - Senha da central criptografada no SQLite com ASP.NET Core Data Protection (valores gravados com o prefixo `enc:v1:`).
 - Autenticação por chave de API no header `X-Api-Key`. A página `/swagger` em si é a única rota liberada.
-
-O que ainda é simulado (não fala com a central):
-
-- **Modelo e firmware** são valores fixos dos adapters (`AMT 8000` / `2.4.1` na Intelbras e `Active 20` / `3.1.0` na JFL), não lidos da central.
-- **Comandos de PGM** dos adapters da Intelbras e da JFL só montam a mensagem de resposta e sempre retornam sucesso (há `TODO` no código). Por isso, hoje, `sucesso = true` nesses adapters não significa que a central executou o comando.
-- O `FakeAdapter` simula tudo e sempre tem sucesso.
 
 ## Arquitetura
 
@@ -121,7 +118,7 @@ Testes: `dotnet test CentralHub.sln` (capturas reais da Active 32 Duo + simulado
 
 ## Limitações
 
-- O protocolo da Intelbras não está implementado: modelo e firmware são fixos e os comandos de PGM são simulados e sempre retornam sucesso. A JFL tem protocolo real (veja [docs/INTEGRACAO_JFL.md](docs/INTEGRACAO_JFL.md)), ainda sem validação em hardware.
+- O protocolo da Intelbras está incompleto (sem comandos de PGM) e não foi validado em hardware. A JFL tem protocolo real (veja [docs/INTEGRACAO_JFL.md](docs/INTEGRACAO_JFL.md)), ainda sem validação em hardware.
 - A escolha do fabricante no teste de conexão é só uma heurística de porta seguida de uma conexão TCP. Qualquer host que aceite conexão na porta informada é tratado como Intelbras ou JFL.
 - Uma central salva com fabricante vazio ou desconhecido usa o `NaoIdentificadoAdapter`, e qualquer operação falha de forma explícita. Só o fabricante "Fake" usa o `FakeAdapter` (comandos simulados que aparecem como sucesso).
 - A chave de API é única e compartilhada: não há usuários, perfis nem auditoria por usuário. No frontend, `VITE_API_KEY` é embutida no JavaScript entregue ao navegador, então qualquer pessoa que consiga abrir o frontend consegue ler a chave. Use apenas em rede local ou confiável e com HTTPS fora do `localhost`.
